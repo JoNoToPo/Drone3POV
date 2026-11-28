@@ -13,6 +13,7 @@ import ca.bcit.drone3pov.bridge.core.VelocityGate
 import ca.bcit.drone3pov.bridge.core.VideoFeedKind
 import ca.bcit.drone3pov.bridge.core.VideoHub
 import ca.bcit.drone3pov.bridge.core.VideoSource
+import ca.bcit.drone3pov.bridge.core.VideoStreamControl
 import dji.common.error.DJIError
 import dji.common.error.DJISDKError
 import dji.common.flightcontroller.FlightControllerState
@@ -32,6 +33,7 @@ import dji.sdk.products.Aircraft
 import dji.sdk.sdkmanager.DJISDKInitEvent
 import dji.sdk.sdkmanager.DJISDKManager
 import java.io.InputStream
+import java.net.URI
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -44,7 +46,7 @@ private const val TAG = "Drone3POV.DjiDrone"
  * Threading: SDK callbacks arrive on SDK threads, HTTP requests on NanoHTTPD threads, and the
  * stick loop on its own executor. Shared state is @Volatile or lives in [VelocityGate].
  */
-class DjiDrone(private val context: Context) : DroneControl, VideoSource {
+class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoStreamControl {
 
     private val gate = VelocityGate()
     private val loop: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
@@ -56,6 +58,16 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource {
     // Cached state, updated by SDK callbacks.
     @Volatile private var batteryPct: Int? = null
     @Volatile private var heightM: Float? = null
+    @Volatile private var latitude: Double? = null
+    @Volatile private var longitude: Double? = null
+    @Volatile private var gpsSignalLevel: String? = null
+    @Volatile private var gpsValid = false
+
+    // Measured velocity in m/s (north, east, down). Indoors it comes from the downward vision
+    // sensors, so the edge can estimate how far the drone has drifted without GPS.
+    @Volatile private var velocityNorth: Float? = null
+    @Volatile private var velocityEast: Float? = null
+    @Volatile private var velocityDown: Float? = null
     @Volatile private var flying = false
     @Volatile private var motorsOn = false
     @Volatile private var flightMode: FlightMode? = null
@@ -125,6 +137,7 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource {
     }
 
     fun shutdown() {
+        runCatching { DJISDKManager.getInstance().liveStreamManager?.stopStream() }
         loop.shutdownNow()
         aircraft?.flightController?.setVirtualStickModeEnabled(false, null)
     }
@@ -149,10 +162,18 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource {
     }
 
     private fun detach() {
+        runCatching { DJISDKManager.getInstance().liveStreamManager?.stopStream() }
         aircraft = null
         virtualStickOn = false
         enableSticksWhenAirborne = false
         lastStateAt = 0L
+        latitude = null
+        longitude = null
+        gpsSignalLevel = null
+        gpsValid = false
+        velocityNorth = null
+        velocityEast = null
+        velocityDown = null
         simPose = null
         primaryVideo.closeAll("drone disconnected")
         transcodedVideo.closeAll("drone disconnected")
@@ -161,7 +182,17 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource {
 
     private fun onState(fc: FlightController, s: FlightControllerState) {
         lastStateAt = System.currentTimeMillis()
-        heightM = s.aircraftLocation?.altitude
+        // DJI reports NaN for values it doesn't have (e.g. no GPS indoors). org.json refuses NaN,
+        // which would break /v1/telemetry, so unknown values are stored as null.
+        val location = s.aircraftLocation
+        heightM = location?.altitude?.takeIf { it.isFinite() }
+        latitude = location?.latitude?.takeIf { it.isFinite() }
+        longitude = location?.longitude?.takeIf { it.isFinite() }
+        gpsSignalLevel = s.gpsSignalLevel?.name
+        gpsValid = latitude != null && longitude != null && gpsSignalLevel in setOf("LEVEL_3", "LEVEL_4", "LEVEL_5")
+        velocityNorth = s.velocityX.takeIf { it.isFinite() }
+        velocityEast = s.velocityY.takeIf { it.isFinite() }
+        velocityDown = s.velocityZ.takeIf { it.isFinite() }
         flying = s.isFlying
         motorsOn = s.areMotorsOn()
         flightMode = s.flightMode
@@ -330,6 +361,38 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource {
 
     // ---------------------------------------------------------------- video
 
+    /** Optional: publish the camera to an RTMP server (e.g. MediaMTX on the edge laptop). */
+    override fun startVideoStream(url: String): Map<String, Any?> {
+        val uri = runCatching { URI(url) }.getOrElse {
+            throw BridgeError(400, "url must be a valid RTMP URL")
+        }
+        if (uri.scheme != "rtmp" || uri.host.isNullOrBlank()) {
+            throw BridgeError(400, "url must start with rtmp:// and include a server host")
+        }
+        if (!registered || aircraft == null) {
+            throw BridgeError(503, "connect the DJI SDK and aircraft before starting video")
+        }
+        val manager = DJISDKManager.getInstance().liveStreamManager
+            ?: throw BridgeError(503, "DJI live stream manager is unavailable")
+        manager.setLiveUrl(url)
+        manager.setAudioStreamingEnabled(false)
+        val result = manager.startStream()
+        if (result != 0) {
+            events.add("video stream start failed: DJI code $result")
+            throw BridgeError(503, "DJI RTMP stream failed to start (code $result)")
+        }
+        events.add("video stream publishing to $url")
+        return mapOf("accepted" to true, "streaming" to manager.isStreaming, "url" to url)
+    }
+
+    override fun stopVideoStream(): Map<String, Any?> {
+        val manager = DJISDKManager.getInstance().liveStreamManager
+            ?: throw BridgeError(503, "DJI live stream manager is unavailable")
+        if (manager.isStreaming) manager.stopStream()
+        events.add("video stream stopped")
+        return mapOf("accepted" to true, "streaming" to false)
+    }
+
     /** The raw feed is always listened to once the drone connects; it costs nothing without viewers. */
     private fun attachPrimaryVideo() {
         runCatching {
@@ -390,6 +453,13 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource {
                 "video" to primaryVideo.status(),
                 "video_transcoded" to if (transcodedAttached) transcodedVideo.status() else null,
                 "simulator" to simPose?.toMap(),
+                "latitude" to latitude,
+                "longitude" to longitude,
+                "gps_signal_level" to gpsSignalLevel,
+                "gps_valid" to gpsValid,
+                "velocity_north_mps" to velocityNorth,
+                "velocity_east_mps" to velocityEast,
+                "velocity_down_mps" to velocityDown,
             ),
         )
     }

@@ -134,4 +134,29 @@ class RouterTest {
         assertEquals(409, r.status)
         assertEquals(false, r.body["ok"])
     }
+
+    @Test
+    fun rtmpStartWithoutVideoControlIs503() {
+        val r = router.handle("POST", "/v1/video/start", mapOf("url" to "rtmp://192.168.1.20:1935/drone"))
+        assertEquals(503, r.status)
+        assertEquals(false, r.body["ok"])
+    }
+
+    @Test
+    fun rtmpStartPassesTheUrlThrough() {
+        var started: String? = null
+        val video = object : VideoStreamControl {
+            override fun startVideoStream(url: String): Map<String, Any?> { started = url; return mapOf("streaming" to true) }
+            override fun stopVideoStream(): Map<String, Any?> = mapOf("streaming" to false)
+        }
+        val r = Router(drone, video).handle("POST", "/v1/video/start", mapOf("url" to "rtmp://192.168.1.20:1935/drone"))
+        assertEquals(200, r.status)
+        assertEquals("rtmp://192.168.1.20:1935/drone", started)
+        assertEquals(true, r.body["streaming"])
+    }
+
+    @Test
+    fun rtmpStartWithoutAUrlIs400() {
+        assertEquals(400, router.handle("POST", "/v1/video/start", emptyMap()).status)
+    }
 }

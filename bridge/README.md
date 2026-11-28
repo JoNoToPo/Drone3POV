@@ -33,10 +33,12 @@ The laptop and phone need to be on the same Wi-Fi. The app keeps running in a fo
 | POST | `/v1/land` | Gives control back from virtual sticks and auto-lands, confirming the landing at 0.3 m |
 | POST | `/v1/emergency-stop` | See below. Response has `action` |
 | POST | `/v1/velocity` | `forward_mps`, `right_mps`, `up_mps`, `yaw_dps` (all required) |
-| GET | `/v1/telemetry` | `battery_pct`, `height_m`, `link_ok`, plus debug fields (`flying`, `virtual_stick`, `estopped`, `simulator_active`, `simulator`, ...) |
+| GET | `/v1/telemetry` | `battery_pct`, `height_m`, `link_ok`, plus `flying`, `virtual_stick`, `estopped`, `latitude`, `longitude`, `gps_signal_level`, `gps_valid`, `velocity_north_mps`, `velocity_east_mps`, `velocity_down_mps`, `simulator_active`, `simulator` and other debug fields |
 | POST | `/v1/simulator/start` | Starts DJI's simulator on the drone. Optional `latitude`, `longitude` (default: BCIT Burnaby). Ground only, motors off |
 | POST | `/v1/simulator/stop` | Stops the simulator. Refused while the simulated aircraft is flying |
 | GET | `/v1/video` | The drone camera as a live stream of raw H.264 (`video/h264`). Optional `?feed=transcoded`. At most 2 viewers |
+| POST | `/v1/video/start` | Optional RTMP publishing through DJI's `LiveStreamManager`. Body: `{"url":"rtmp://<laptop-ip>:1935/drone"}` |
+| POST | `/v1/video/stop` | Stops RTMP publishing |
 
 Successful calls return `{"ok": true, ...}`. Errors return `{"ok": false, "error": "..."}` with a status code: 400 bad body, 409 wrong state (not flying, landing, emergency stop latched), 503 SDK or drone not ready.
 
@@ -76,6 +78,27 @@ container = av.open("http://<phone-ip>:8765/v1/video", format="h264",
 for frame in container.decode(video=0):
     image = frame.to_ndarray(format="bgr24")  # OpenCV-style array for the detector
 ```
+
+### Optional: RTMP through MediaMTX
+
+`GET /v1/video` is the simplest path: the edge script reads it directly with
+`--source http://<phone-ip>:8765/v1/video`. If that stream doesn't decode on a
+particular drone, the bridge can also publish the camera to an RTMP server instead.
+
+Run [MediaMTX](https://github.com/bluenviron/mediamtx/releases) on the edge laptop
+(defaults: RTMP port 1935, RTSP port 8554), allow inbound TCP 1935 through the
+laptop firewall on the private network, and start publishing:
+
+```powershell
+$bridge = "http://192.168.1.42:8765"
+$laptop = "192.168.1.20"
+Invoke-RestMethod -Method Post -Uri "$bridge/v1/video/start" `
+  -ContentType "application/json" `
+  -Body (@{ url = "rtmp://${laptop}:1935/drone" } | ConvertTo-Json)
+```
+
+MediaMTX then serves it as `rtsp://127.0.0.1:8554/drone`, which the edge script
+also accepts as `--source`. Stop with `Invoke-RestMethod -Method Post -Uri "$bridge/v1/video/stop"`.
 
 ## Safety behaviour
 
