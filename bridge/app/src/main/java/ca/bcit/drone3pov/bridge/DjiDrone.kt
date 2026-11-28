@@ -198,7 +198,9 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoS
         flightMode = s.flightMode
 
         // Turn on virtual sticks once auto takeoff has finished, not during it.
-        if (enableSticksWhenAirborne && s.isFlying && s.flightMode != FlightMode.AUTO_TAKEOFF) {
+        if (enableSticksWhenAirborne && !gate.stopped && !landingRequested &&
+            s.isFlying && s.flightMode != FlightMode.AUTO_TAKEOFF
+        ) {
             enableSticksWhenAirborne = false
             enableVirtualSticks(fc)
         }
@@ -274,14 +276,28 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoS
         landingRequested = false
         fc.startTakeoff { err ->
             log("takeoff", err)
-            if (err == null) enableSticksWhenAirborne = true
+            // The takeoff reply can arrive after a land or emergency stop; don't undo those.
+            if (err == null && !gate.stopped && !landingRequested) enableSticksWhenAirborne = true
         }
     }
 
     override fun land() {
         val fc = requireFlightController()
         gate.clear()
-        if (!flying) return
+        // A land request always wins over a pending takeoff: don't turn the sticks on afterwards.
+        enableSticksWhenAirborne = false
+        if (!flying && !motorsOn) return
+
+        // Still taking off (motors running but not airborne yet, or in auto-takeoff): cancel the
+        // takeoff first, otherwise the drone would carry on climbing after "stop" was pressed.
+        if (!flying || flightMode == FlightMode.AUTO_TAKEOFF) {
+            landingRequested = true
+            fc.cancelTakeoff { err ->
+                log("cancel takeoff", err)
+                if (flying) fc.startLanding { e -> log("land", e) }
+            }
+            return
+        }
         landingRequested = true
         // Hand control back from virtual sticks first, then auto-land.
         fc.setVirtualStickModeEnabled(false) { err ->
@@ -294,6 +310,8 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoS
     override fun emergencyStop(): String {
         // Latch first, so no velocity command can slip in after this point.
         gate.stop()
+        // Never turn virtual sticks on after an emergency stop, even if a takeoff was in progress.
+        enableSticksWhenAirborne = false
         events.add("EMERGENCY STOP")
         val fc = aircraft?.flightController ?: return "no_aircraft"
 
@@ -305,6 +323,15 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoS
             !flying -> {
                 fc.turnOffMotors { err -> log("motors off", err) }
                 "motors_off"
+            }
+            flightMode == FlightMode.AUTO_TAKEOFF -> {
+                // Still climbing: cancel the takeoff, then land in place.
+                landingRequested = true
+                fc.cancelTakeoff { err ->
+                    log("emergency cancel takeoff", err)
+                    fc.startLanding { e -> log("emergency land", e) }
+                }
+                "hover_then_land"
             }
             else -> {
                 // MSDK v4 can't cut the motors in flight on the Mini 2. Hover, then land in place.

@@ -35,6 +35,7 @@ function renderNav(user) {
 
   if (user) {
     right.appendChild(link("user.html", MESSAGES.navAccount));
+    right.appendChild(link("drone.html", MESSAGES.navDrone));
     if (user.role === "admin") right.appendChild(link("admin.html", MESSAGES.navAdmin));
 
     const out = document.createElement("button");

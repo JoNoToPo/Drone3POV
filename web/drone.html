@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drone control - Drone3POV</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+
+  <main>
+    <p class="msg" id="page-message" hidden></p>
+
+    <div id="content" hidden>
+      <section class="card">
+        <h1 id="heading"></h1>
+        <p class="hint" id="help"></p>
+        <button class="estop" id="estop"></button>
+        <p class="hint" id="estop-help"></p>
+        <p class="msg" id="estop-message" hidden></p>
+      </section>
+
+      <section class="card">
+        <h2 id="status-title"></h2>
+        <div class="status-grid">
+          <div><span class="label" id="link-label"></span><span class="value" id="link"></span></div>
+          <div><span class="label" id="battery-label"></span><span class="value" id="battery"></span></div>
+          <div><span class="label" id="height-label"></span><span class="value" id="height"></span></div>
+        </div>
+        <p class="warning" id="battery-warning" hidden></p>
+      </section>
+
+      <section class="card">
+        <h2 id="session-title"></h2>
+
+        <form id="start-form">
+          <label for="distance" id="distance-label"></label>
+          <input type="number" id="distance" step="0.1" min="1.5" max="3" value="2" required>
+
+          <label for="flight-height" id="flight-height-label"></label>
+          <input type="number" id="flight-height" step="0.1" min="0.5" max="2.5" value="1.6" required>
+
+          <button type="submit" class="primary" id="start"></button>
+        </form>
+
+        <div id="session" hidden>
+          <p class="stats"><span id="state-label"></span>: <span id="state"></span></p>
+          <p class="stats" id="end-reason-row" hidden><span id="end-reason-label"></span>: <span id="end-reason"></span></p>
+          <button class="secondary" id="stop"></button>
+        </div>
+
+        <p class="hint" id="no-session"></p>
+        <p class="msg" id="session-message" hidden></p>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="js/messages.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/page.js"></script>
+  <script src="js/drone.js"></script>
+</body>
+</html>

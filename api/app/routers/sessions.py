@@ -86,7 +86,7 @@ def start_session(body: StartRequest, request: Request, user: User = Depends(get
         except DroneUnavailable as exc:
             # Nothing took off, so don't keep the drone marked as busy.
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                                messages.DRONE_START_FAILED.format(reason=exc)) from exc
+                                messages.DRONE_START_FAILED.format(reason=str(exc).rstrip("."))) from exc
         state.sessions[session.id] = session
         state.active_id = session.id
     return _out(session)
@@ -113,7 +113,7 @@ def stop_session(session_id: str, request: Request, user: User = Depends(get_cur
             except DroneUnavailable as exc:
                 # The session stays active so the user can try again; the safety pilot lands by hand.
                 raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                                    messages.DRONE_LAND_FAILED.format(reason=exc)) from exc
+                                    messages.DRONE_LAND_FAILED.format(reason=str(exc).rstrip("."))) from exc
         session.stop("stopped_by_user")
         session.confirm_landed()
         if state.active_id == session_id:
@@ -145,7 +145,7 @@ def emergency_stop(request: Request, _user: User = Depends(get_current_user)) ->
         state.drone.emergency_stop()
     except DroneUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            messages.DRONE_STOP_FAILED.format(reason=exc)) from exc
+                            messages.DRONE_STOP_FAILED.format(reason=str(exc).rstrip("."))) from exc
     for session in state.sessions.values():
         if session.state != State.FINISHED:
             session.stop("emergency_stop")

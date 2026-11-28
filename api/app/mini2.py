@@ -46,7 +46,7 @@ class HttpBridgeTransport:
         except self._httpx.TimeoutException as exc:
             raise DroneUnavailable("the drone bridge did not answer in time") from exc
         except self._httpx.HTTPError as exc:
-            raise DroneUnavailable("could not reach the drone bridge (check the phone and Wi-Fi)") from exc
+            raise DroneUnavailable("could not reach the drone bridge; check the phone and the Wi-Fi") from exc
         if r.is_error:
             try:
                 reason = r.json().get("error") or r.reason_phrase

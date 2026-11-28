@@ -56,6 +56,12 @@ const Api = {
     form.append("image", file);
     return api("/api/v1/vision/detect", { method: "POST", form });
   },
+  droneStatus: () => api("/api/v1/drone/status"),
+  emergencyStop: () => api("/api/v1/drone/emergency-stop", { method: "POST" }),
+  startSession: (distance_m, height_m) =>
+    api("/api/v1/follow-sessions", { method: "POST", json: { mode: "third_person", distance_m, height_m } }),
+  readSession: (id) => api(`/api/v1/follow-sessions/${encodeURIComponent(id)}`),
+  stopSession: (id) => api(`/api/v1/follow-sessions/${encodeURIComponent(id)}/stop`, { method: "POST" }),
   adminUsers: () => api("/api/v1/admin/users"),
   adminEndpoints: () => api("/api/v1/admin/stats/endpoints"),
 };

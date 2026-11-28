@@ -2,6 +2,11 @@
   box-sizing: border-box;
 }
 
+/* Elements hidden from JS (el.hidden = true) stay hidden even if a rule below sets display. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -161,4 +166,106 @@ td {
 
 th {
   background: #f0f2f7;
+}
+
+/* drone control page */
+.estop {
+  display: block;
+  width: 100%;
+  padding: 22px;
+  border: none;
+  border-radius: 8px;
+  background: #d91c1c;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.estop:hover {
+  background: #b91515;
+}
+
+.estop:disabled {
+  background: #e98a8a;
+  cursor: default;
+}
+
+.hint {
+  color: #4a5368;
+  font-size: 14px;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.status-grid div {
+  background: #f0f2f7;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.status-grid .label {
+  display: block;
+  font-size: 13px;
+  color: #4a5368;
+}
+
+.status-grid .value {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.good {
+  color: #1e6b34;
+}
+
+.bad {
+  color: #9b1c1c;
+}
+
+input[type="number"] {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #c9cfdb;
+  border-radius: 6px;
+  font-size: 15px;
+}
+
+button.secondary {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 10px 20px;
+  background: #fff;
+  color: #1d2433;
+  border: 1px solid #1d2433;
+  border-radius: 6px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .status-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* keep the nav on one line on phones now that it has three links */
+  nav {
+    padding: 12px 14px;
+  }
+
+  nav a,
+  .link-button {
+    margin-left: 12px;
+    font-size: 14px;
+  }
+
+  nav .brand {
+    margin-left: 0;
+    font-size: 16px;
+  }
 }
