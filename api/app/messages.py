@@ -21,7 +21,14 @@ FREE_CALLS_EXHAUSTED = (
 SESSION_NOT_FOUND = "Follow session not found."
 SESSION_NOT_YOURS = "You can only control your own follow sessions."
 DRONE_BUSY = "Another follow session already controls the drone."
-DRONE_STOPPED = "Emergency stop sent. The motors are stopped."
+DRONE_STOPPED = (
+    "Emergency stop sent. On the ground the motors stop; in the air the drone hovers and lands where it is."
+)
+DRONE_STOP_FAILED = (
+    "The emergency stop did NOT reach the drone ({reason}). Land it with the remote controller now."
+)
+DRONE_START_FAILED = "The drone could not take off: {reason}."
+DRONE_LAND_FAILED = "The drone did not get the landing command ({reason}). Land it with the remote controller."
 
 # Vision
 IMAGE_REQUIRED = "Upload an image file (JPEG or PNG)."

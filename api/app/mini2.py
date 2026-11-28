@@ -16,7 +16,7 @@ Unverified until flown: whether the current MSDK velocity virtual sticks work on
 from typing import Protocol
 
 from . import safety
-from .drone import Telemetry
+from .drone import DroneUnavailable, Telemetry
 
 
 class Transport(Protocol):
@@ -30,16 +30,29 @@ class HttpBridgeTransport:
     def __init__(self, base_url: str, timeout_s: float = 0.5) -> None:
         import httpx
 
+        self._httpx = httpx
         self._client = httpx.Client(base_url=base_url, timeout=timeout_s)
 
     def post(self, path: str, body: dict | None = None) -> dict:
-        r = self._client.post(path, json=body or {})
-        r.raise_for_status()
-        return r.json()
+        return self._send(lambda: self._client.post(path, json=body or {}))
 
     def get(self, path: str) -> dict:
-        r = self._client.get(path)
-        r.raise_for_status()
+        return self._send(lambda: self._client.get(path))
+
+    def _send(self, request) -> dict:
+        """Turns network errors and the bridge's error replies into DroneUnavailable with a readable reason."""
+        try:
+            r = request()
+        except self._httpx.TimeoutException as exc:
+            raise DroneUnavailable("the drone bridge did not answer in time") from exc
+        except self._httpx.HTTPError as exc:
+            raise DroneUnavailable("could not reach the drone bridge (check the phone and Wi-Fi)") from exc
+        if r.is_error:
+            try:
+                reason = r.json().get("error") or r.reason_phrase
+            except ValueError:
+                reason = r.reason_phrase
+            raise DroneUnavailable(f"the drone refused: {reason}")
         return r.json()
 
 

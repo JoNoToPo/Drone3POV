@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import messages, safety
 from ..db import User
+from ..drone import DroneUnavailable
 from ..security import get_current_user
 from ..session import FollowSession, State
 from ..schemas import error
@@ -66,7 +67,8 @@ def _owned_session(request: Request, session_id: str, user: User) -> FollowSessi
 
 
 @router.post("/follow-sessions", status_code=status.HTTP_202_ACCEPTED, response_model=SessionOut,
-             responses={409: error("Drone already in use"), 422: error("Setting outside safety limits")})
+             responses={409: error("Drone already in use"), 422: error("Setting outside safety limits"),
+                        503: error("The drone could not take off")})
 def start_session(body: StartRequest, request: Request, user: User = Depends(get_current_user)) -> SessionOut:
     """Start a follow session. The drone takes off and searches for the subject."""
     try:
@@ -78,10 +80,15 @@ def start_session(body: StartRequest, request: Request, user: User = Depends(get
         if state.active_id is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, messages.DRONE_BUSY)
         session = FollowSession(settings=settings, owner_id=user.id)
+        try:
+            state.drone.connect()
+            state.drone.takeoff()
+        except DroneUnavailable as exc:
+            # Nothing took off, so don't keep the drone marked as busy.
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                messages.DRONE_START_FAILED.format(reason=exc)) from exc
         state.sessions[session.id] = session
         state.active_id = session.id
-        state.drone.connect()
-        state.drone.takeoff()
     return _out(session)
 
 
@@ -93,14 +100,21 @@ def read_session(session_id: str, request: Request, user: User = Depends(get_cur
 
 
 @router.post("/follow-sessions/{session_id}/stop", response_model=SessionOut,
-             responses={403: error("Not your session"), 404: error("No such session")})
+             responses={403: error("Not your session"), 404: error("No such session"),
+                        503: error("The landing command did not reach the drone")})
 def stop_session(session_id: str, request: Request, user: User = Depends(get_current_user)) -> SessionOut:
     """Stop following and land."""
     session = _owned_session(request, session_id, user)
     state = request.app.state
     with state.lock:
+        if session.state != State.FINISHED:
+            try:
+                state.drone.land()
+            except DroneUnavailable as exc:
+                # The session stays active so the user can try again; the safety pilot lands by hand.
+                raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                    messages.DRONE_LAND_FAILED.format(reason=exc)) from exc
         session.stop("stopped_by_user")
-        state.drone.land()
         session.confirm_landed()
         if state.active_id == session_id:
             state.active_id = None
@@ -109,16 +123,29 @@ def stop_session(session_id: str, request: Request, user: User = Depends(get_cur
 
 @router.get("/drone/status", response_model=DroneStatus)
 def drone_status(request: Request, _user: User = Depends(get_current_user)) -> DroneStatus:
-    """Battery, height and link state."""
-    t = request.app.state.drone.telemetry()
+    """Battery, height and link state. If the drone can't be reached, link_ok is false."""
+    try:
+        t = request.app.state.drone.telemetry()
+    except DroneUnavailable:
+        return DroneStatus(battery_pct=0, height_m=0.0, tof_mm=None, link_ok=False)
     return DroneStatus(battery_pct=t.battery_pct, height_m=t.height_m, tof_mm=t.tof_mm, link_ok=t.link_ok)
 
 
-@router.post("/drone/emergency-stop", response_model=MessageOut)
+@router.post("/drone/emergency-stop", response_model=MessageOut,
+             responses={503: error("The emergency stop did not reach the drone")})
 def emergency_stop(request: Request, _user: User = Depends(get_current_user)) -> MessageOut:
-    """Stop the motors now. Any logged-in user may press it; it skips the session lock on purpose."""
+    """Stop now. Any logged-in user may press it; it skips the session lock on purpose.
+
+    On the ground the motors stop. In the air the Mini 2 can't cut its motors through the SDK,
+    so it hovers and lands where it is. If the drone can't be reached this says so plainly
+    (503), so nobody mistakes a failed stop for a working one.
+    """
     state = request.app.state
-    state.drone.emergency_stop()
+    try:
+        state.drone.emergency_stop()
+    except DroneUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            messages.DRONE_STOP_FAILED.format(reason=exc)) from exc
     for session in state.sessions.values():
         if session.state != State.FINISHED:
             session.stop("emergency_stop")

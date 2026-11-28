@@ -15,11 +15,11 @@ To test with Swagger (for example in a lab), see [`docs/swagger-lab.md`](../docs
 | POST | `/api/v1/auth/logout` | none | Clear the cookie |
 | GET | `/api/v1/users/me` | user | Email, role, API calls used, free-call warning |
 | POST | `/api/v1/vision/detect` | user | **AI:** find people in an uploaded photo (self-hosted YOLOv10n) |
-| POST | `/api/v1/follow-sessions` | user | Start a follow session |
+| POST | `/api/v1/follow-sessions` | user | Start a follow session (503 with the reason if the drone can't take off; the drone is not left marked busy) |
 | GET | `/api/v1/follow-sessions/{session_id}` | owner or admin | Session state |
 | POST | `/api/v1/follow-sessions/{session_id}/stop` | owner or admin | Stop and land |
-| GET | `/api/v1/drone/status` | user | Battery, height, link |
-| POST | `/api/v1/drone/emergency-stop` | user | Stop the motors now |
+| GET | `/api/v1/drone/status` | user | Battery, height, link (`link_ok: false` when the drone can't be reached) |
+| POST | `/api/v1/drone/emergency-stop` | user | On the ground the motors stop; in the air the drone hovers and lands in place. 503 with a plain warning if the drone can't be reached |
 | GET | `/api/v1/admin/users` | admin | All users with total requests (Table B) |
 | GET | `/api/v1/admin/stats/endpoints` | admin | Requests per endpoint (Table A) |
 

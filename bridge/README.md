@@ -105,7 +105,7 @@ also accepts as `--source`. Stop with `Invoke-RestMethod -Method Post -Uri "$bri
 - **Stale commands hover.** The bridge sends stick data to the drone at 20 Hz using the latest setpoint. If no `/v1/velocity` has arrived in the last 300 ms, it sends zeros. The edge controller should post at 10 Hz or faster.
 - **Limits are enforced again here.** Speed is clamped to 1 m/s and yaw to 90 °/s, the same values as `api/app/safety.py`. No climbing above 2.5 m, no velocity descent below 0.5 m, and no climbing when the height is unknown. Limits live in `core/Limits.kt`; change them together with `safety.py`.
 - **Emergency stop latches.** After `/v1/emergency-stop`, velocity and takeoff are refused until `/v1/connect` is called. Each request has its own thread, so the stop never waits behind other calls. The phone screen has a big stop button too.
-- **What emergency stop actually does depends on the drone's state.** On the ground with motors running it turns the motors off (`motors_off`). In the air, MSDK v4 has no way to cut the Mini 2's motors, so it brakes to a hover and lands in place (`hover_then_land`). The README in `api/` says "stops the motors at once"; that's only true on the ground.
+- **What emergency stop actually does depends on the drone's state.** On the ground with motors running it turns the motors off (`motors_off`). In the air, MSDK v4 has no way to cut the Mini 2's motors, so it brakes to a hover and lands in place (`hover_then_land`). The API's emergency-stop message says the same.
 
 ## Code layout
 

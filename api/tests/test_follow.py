@@ -129,6 +129,49 @@ def test_emergency_stop_clears_active_session(user_client):
     user_client.post(SESSIONS, json={})
     r = user_client.post("/api/v1/drone/emergency-stop")
     assert r.status_code == 200
-    assert "stopped" in r.json()["message"]
+    assert "hovers and lands" in r.json()["message"]
     # A new session can start once the emergency stop has cleared the lock.
     assert user_client.post(SESSIONS, json={}).status_code == 202
+
+
+# --- When the drone can't be reached -------------------------------------
+
+
+def test_failed_takeoff_does_not_leave_the_drone_busy(user_client):
+    drone = user_client.app.state.drone
+    drone.unreachable = True
+    r = user_client.post(SESSIONS, json={})
+    assert r.status_code == 503
+    assert "could not take off" in r.json()["detail"]
+    drone.unreachable = False
+    assert user_client.post(SESSIONS, json={}).status_code == 202  # not stuck on 409
+
+
+def test_emergency_stop_says_plainly_when_it_did_not_reach_the_drone(user_client):
+    session_id = user_client.post(SESSIONS, json={}).json()["id"]
+    user_client.app.state.drone.unreachable = True
+    r = user_client.post("/api/v1/drone/emergency-stop")
+    assert r.status_code == 503
+    assert "did NOT reach the drone" in r.json()["detail"]
+    assert "remote controller" in r.json()["detail"]
+    # The session isn't marked finished, because nothing actually stopped.
+    assert user_client.get(f"{SESSIONS}/{session_id}").json()["state"] == "searching"
+
+
+def test_status_reports_a_lost_link_instead_of_an_error(user_client):
+    user_client.app.state.drone.unreachable = True
+    r = user_client.get("/api/v1/drone/status")
+    assert r.status_code == 200
+    assert r.json()["link_ok"] is False
+
+
+def test_failed_landing_keeps_the_session_so_it_can_be_retried(user_client):
+    session_id = user_client.post(SESSIONS, json={}).json()["id"]
+    drone = user_client.app.state.drone
+    drone.unreachable = True
+    r = user_client.post(f"{SESSIONS}/{session_id}/stop")
+    assert r.status_code == 503
+    assert "remote controller" in r.json()["detail"]
+    drone.unreachable = False
+    assert user_client.post(f"{SESSIONS}/{session_id}/stop").json()["state"] == "finished"
+

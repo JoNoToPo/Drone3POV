@@ -46,3 +46,43 @@ def test_app_uses_mini2_when_configured(monkeypatch):
     monkeypatch.setenv("DRONE", "mini2")
     monkeypatch.setenv("BRIDGE_URL", "http://127.0.0.1:1")  # not contacted for this check
     assert isinstance(main._default_drone(), Mini2Adapter)
+
+
+# --- The real HTTP transport: errors become readable DroneUnavailable -----
+
+import httpx
+import pytest
+
+from app.drone import DroneUnavailable
+from app.mini2 import HttpBridgeTransport
+
+
+def _transport(handler) -> HttpBridgeTransport:
+    t = HttpBridgeTransport("http://bridge.test")
+    t._client = httpx.Client(base_url="http://bridge.test", transport=httpx.MockTransport(handler))
+    return t
+
+
+def test_bridge_error_text_is_passed_on():
+    def handler(request):
+        return httpx.Response(503, json={"ok": False, "error": "Mini 2 not connected. Plug the phone into the RC."})
+
+    with pytest.raises(DroneUnavailable, match="Mini 2 not connected"):
+        Mini2Adapter(_transport(handler)).takeoff()
+
+
+def test_unreachable_bridge_is_drone_unavailable():
+    def handler(request):
+        raise httpx.ConnectError("connection refused")
+
+    with pytest.raises(DroneUnavailable, match="could not reach"):
+        Mini2Adapter(_transport(handler)).emergency_stop()
+
+
+def test_slow_bridge_is_drone_unavailable():
+    def handler(request):
+        raise httpx.ReadTimeout("timed out")
+
+    with pytest.raises(DroneUnavailable, match="in time"):
+        Mini2Adapter(_transport(handler)).telemetry()
+
