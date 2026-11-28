@@ -32,6 +32,29 @@ web console ──HTTPS──▶ api ──WebSocket──▶ edge laptop ──
 
 The control loop runs on the edge laptop. The cloud API sets goals and limits and is never inside the loop.
 
+The WebSocket between the cloud API and the edge laptop isn't built yet, so the hosted API on Railway
+controls a simulated drone. For real flights, the API and the client run on the laptop next to the drone
+(see below).
+
+## Flying the real drone
+
+1. Take the propellers off and run the simulator test in [`bridge/README.md`](bridge/README.md) first.
+2. Phone plugged into the RC with the bridge app open; laptop on the same **private** Wi-Fi or hotspot
+   (the bridge has no authentication, so not a shared network like BCIT's).
+3. From the repo root:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\run-drone.ps1
+   ```
+
+   It asks for the bridge URL from the phone screen, checks it, starts the API with `DRONE=mini2`
+   and the client, and opens the **Drone** page: live status, start/stop a session, and the
+   emergency stop.
+4. For following, start the edge script once the drone is airborne. Indoors use `--indoor`
+   (see [`edge/README.md`](edge/README.md)).
+
+A safety pilot holds the RC during every flight.
+
 ## Getting started
 
 ```bash
