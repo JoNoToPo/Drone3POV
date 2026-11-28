@@ -230,12 +230,15 @@ class ControlWorker:
     """Sends setpoints at a fixed rate and lands after prolonged target loss."""
 
     def __init__(self, client: BridgeClient, controller: FollowController,
-                 watchdog, rate_hz: float = 10.0, observation_timeout_s: float = 0.5) -> None:
+                 watchdog, rate_hz: float = 10.0, observation_timeout_s: float = 0.5,
+                 telemetry_period_s: float = 0.2) -> None:
         self.client = client
         self.controller = controller
         self.watchdog = watchdog
         self.period = 1.0 / rate_hz
         self.observation_timeout_s = observation_timeout_s
+        # Indoors the watchdog adds up measured velocity between samples, so poll often.
+        self.telemetry_period_s = telemetry_period_s
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="edge-follow-control", daemon=True)
         self._status_thread = threading.Thread(target=self._poll_telemetry, name="edge-bridge-telemetry", daemon=True)
@@ -247,6 +250,7 @@ class ControlWorker:
 
     def start(self) -> None:
         status = self.client.telemetry()
+        status["_received_at"] = time.monotonic()
         if not status.get("link_ok"):
             raise RuntimeError("bridge reports link_ok=false")
         if not status.get("flying") or not status.get("virtual_stick"):
@@ -323,9 +327,10 @@ class ControlWorker:
             self._sleep(started)
 
     def _poll_telemetry(self) -> None:
-        while not self._stop.wait(1.0):
+        while not self._stop.wait(self.telemetry_period_s):
             try:
                 status = self.client.telemetry()
+                status["_received_at"] = time.monotonic()
             except Exception as exc:
                 print(f"Bridge telemetry unavailable; commands will hover if it stays stale: {exc}")
                 continue

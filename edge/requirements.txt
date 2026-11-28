@@ -4,3 +4,5 @@ opencv-python
 supervision
 trackers
 mediapipe
+# Decodes the bridge's raw H.264 stream (GET /v1/video).
+av

@@ -1,4 +1,4 @@
-"""Webcam -> Hugging Face YOLOv10n -> BoT-SORT/ByteTrack -> MediaPipe Pose.
+"""Webcam or drone video -> Hugging Face YOLOv10n -> BoT-SORT/ByteTrack -> MediaPipe Pose.
 
 By default this is a dry run that displays and logs estimates and proposed
 commands. Sending commands requires the explicit --control flag and a local
@@ -30,7 +30,8 @@ sys.path.insert(0, str(ROOT))
 from api.app.vision import PersonDetector
 from api.app import safety
 from edge.controller import BridgeClient, ControlWorker, ControllerConfig, FollowController
-from edge.safety_watchdog import SafetyWatchdog, WatchdogConfig
+from edge.safety_watchdog import IndoorConfig, SafetyWatchdog, WatchdogConfig
+from edge.video_source import is_aircraft_feed, open_source
 
 
 DEFAULT_MODEL = ROOT / "api" / "models" / "yolov10n" / "onnx" / "model.onnx"
@@ -40,7 +41,8 @@ DEFAULT_POSE_MODEL = ROOT / "edge" / "models" / "pose_landmarker_lite.task"
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", default="0",
-                        help="Webcam index (0) or video URL, e.g. rtsp://127.0.0.1:8554/drone")
+                        help="Webcam index (0), the bridge's stream http://<phone-ip>:8765/v1/video, "
+                             "or an RTSP URL such as rtsp://127.0.0.1:8554/drone")
     parser.add_argument("--camera", type=int, default=None,
                         help="Deprecated webcam-only alias for --source (e.g. --camera 1)")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL, help="Hugging Face YOLOv10n ONNX file")
@@ -96,6 +98,15 @@ def parse_args() -> argparse.Namespace:
                         help="Hover inside this distance from the boundary edge")
     parser.add_argument("--gps-lost-land-s", type=float, default=2.0,
                         help="Request landing after GPS remains invalid this long")
+    parser.add_argument("--indoor", action="store_true",
+                        help="No GPS: limit distance from the start point (estimated from measured velocity) "
+                             "and flight time instead of a GPS circle")
+    parser.add_argument("--indoor-max-distance-m", type=float, default=4.0,
+                        help="Indoor: land once the estimated distance from the start point reaches this")
+    parser.add_argument("--indoor-margin-m", type=float, default=1.0,
+                        help="Indoor: start landing this far inside --indoor-max-distance-m")
+    parser.add_argument("--indoor-max-flight-s", type=float, default=180.0,
+                        help="Indoor: land after this many seconds of controlled flight")
     parser.add_argument("--log-every", type=int, default=15, help="Print one observation every N frames")
     return parser.parse_args()
 
@@ -178,17 +189,24 @@ def main() -> None:
         raise SystemExit("--control requires calibrated --focal-length-px so distance is available")
     watchdog = None
     if args.control:
-        if None in (args.boundary_center_lat, args.boundary_center_lon, args.boundary_radius_m):
-            raise SystemExit("--control requires --boundary-center-lat, --boundary-center-lon, and --boundary-radius-m")
         try:
-            watchdog_config = WatchdogConfig(
-                boundary_center_lat=args.boundary_center_lat,
-                boundary_center_lon=args.boundary_center_lon,
-                boundary_radius_m=args.boundary_radius_m,
-                boundary_margin_m=args.boundary_margin_m,
-                gps_lost_land_s=args.gps_lost_land_s,
-            )
-            watchdog_config.validate()
+            if args.indoor:
+                watchdog_config: WatchdogConfig | IndoorConfig = IndoorConfig(
+                    max_distance_m=args.indoor_max_distance_m,
+                    boundary_margin_m=args.indoor_margin_m,
+                    max_flight_s=args.indoor_max_flight_s,
+                )
+            else:
+                if None in (args.boundary_center_lat, args.boundary_center_lon, args.boundary_radius_m):
+                    raise SystemExit("--control requires --indoor, or --boundary-center-lat, "
+                                     "--boundary-center-lon and --boundary-radius-m for a GPS boundary")
+                watchdog_config = WatchdogConfig(
+                    boundary_center_lat=args.boundary_center_lat,
+                    boundary_center_lon=args.boundary_center_lon,
+                    boundary_radius_m=args.boundary_radius_m,
+                    boundary_margin_m=args.boundary_margin_m,
+                    gps_lost_land_s=args.gps_lost_land_s,
+                )
             watchdog = SafetyWatchdog(watchdog_config)
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
@@ -197,8 +215,9 @@ def main() -> None:
         source = args.camera
     else:
         source = int(args.source) if args.source.isdecimal() else args.source
-    if args.control and (not isinstance(source, str) or not source.lower().startswith(("rtsp://", "rtsps://"))):
-        raise SystemExit("--control requires the aircraft RTSP feed; use --source rtsp://127.0.0.1:8554/drone")
+    if args.control and not is_aircraft_feed(source):
+        raise SystemExit("--control requires the drone's video, not a webcam: use --source "
+                         "http://<phone-ip>:8765/v1/video or rtsp://127.0.0.1:8554/drone")
     if not args.model.is_file():
         raise SystemExit(
             f"Model not found: {args.model}\n"
@@ -229,15 +248,11 @@ def main() -> None:
         min_tracking_confidence=0.5,
     )
     pose = mp_vision.PoseLandmarker.create_from_options(pose_options)
-    camera = (
-        cv2.VideoCapture(source, cv2.CAP_FFMPEG)
-        if isinstance(source, str)
-        else cv2.VideoCapture(source)
-    )
-    if not camera.isOpened():
+    try:
+        camera = open_source(source)
+    except OSError as exc:
         pose.close()
-        raise SystemExit(f"Could not open video source {source!r}; check the camera index or stream URL")
-    camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        raise SystemExit(str(exc)) from exc
 
     bridge_client = None
     control_worker = None

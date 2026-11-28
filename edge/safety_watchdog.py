@@ -40,6 +40,34 @@ class WatchdogConfig:
 
 
 @dataclass(frozen=True)
+class IndoorConfig:
+    """Indoors there is no GPS. The boundary is a circle around the point where control started,
+    estimated by adding up the drone's own measured velocity (from its downward vision sensors).
+
+    That estimate drifts, so the radius should be well inside the taped area, and the safety
+    pilot stays the main protection. A flight-time cap limits how long drift can build up.
+    """
+
+    max_distance_m: float = 4.0
+    boundary_margin_m: float = 1.0
+    max_flight_s: float = 180.0
+    velocity_lost_land_s: float = 2.0
+
+    def validate(self) -> None:
+        values = (self.max_distance_m, self.boundary_margin_m, self.max_flight_s, self.velocity_lost_land_s)
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("indoor settings must be finite numbers")
+        if self.max_distance_m <= 0:
+            raise ValueError("indoor max distance must be positive")
+        if not 0 <= self.boundary_margin_m < self.max_distance_m:
+            raise ValueError("indoor boundary margin must be at least 0 and smaller than the max distance")
+        if self.max_flight_s <= 0:
+            raise ValueError("indoor max flight time must be positive")
+        if self.velocity_lost_land_s <= 0:
+            raise ValueError("velocity lost land timeout must be positive")
+
+
+@dataclass(frozen=True)
 class WatchdogDecision:
     action: str  # "allow", "hover", or "land"
     reason: str
@@ -56,13 +84,28 @@ def distance_from_boundary_center_m(lat: float, lon: float, center_lat: float, c
 
 
 class SafetyWatchdog:
-    """Checks link, battery, target freshness/range, and a circular GPS geofence."""
+    """Checks link, battery, target freshness/range, and a boundary.
 
-    def __init__(self, config: WatchdogConfig) -> None:
+    Outdoors (WatchdogConfig) the boundary is a GPS circle. Indoors (IndoorConfig) it is a circle
+    around the start point, estimated from the drone's measured velocity, plus a flight-time cap.
+    """
+
+    def __init__(self, config: WatchdogConfig | IndoorConfig) -> None:
         config.validate()
         self.config = config
+        self.indoor = isinstance(config, IndoorConfig)
         self._last_seen_at: float | None = None
         self._gps_lost_since: float | None = None
+        # Indoor dead reckoning.
+        self._started_at: float | None = None
+        self._last_sample_at: float | None = None
+        self._north_m = 0.0
+        self._east_m = 0.0
+        self._velocity_lost_since: float | None = None
+
+    @property
+    def estimated_distance_m(self) -> float:
+        return math.hypot(self._north_m, self._east_m)
 
     def evaluate(
         self,
@@ -80,6 +123,12 @@ class SafetyWatchdog:
         if int(telemetry.get("battery_pct", 100)) <= 15:
             return WatchdogDecision("land", "low_battery")
 
+        # The boundary is checked before anything about the subject, so drift is still caught
+        # while the drone hovers waiting for the subject or for a fresh video frame.
+        boundary = self._indoor_decision(telemetry, now) if self.indoor else self._gps_decision(telemetry, now)
+        if boundary.action != "allow":
+            return boundary
+
         if observation.visible and observation.track_id is not None:
             self._last_seen_at = observation.received_at
         elif observation.track_id is not None and self._last_seen_at is not None:
@@ -96,7 +145,10 @@ class SafetyWatchdog:
             return WatchdogDecision("hover", "distance_unavailable")
         if observation.distance_m is not None and observation.distance_m < safety.MIN_DISTANCE_M:
             return WatchdogDecision("land", "subject_too_close")
+        return boundary
 
+    def _gps_decision(self, telemetry: dict, now: float) -> WatchdogDecision:
+        assert isinstance(self.config, WatchdogConfig)
         position = self._gps_position(telemetry)
         if position is None:
             if self._gps_lost_since is None:
@@ -120,10 +172,61 @@ class SafetyWatchdog:
             return WatchdogDecision("hover", "flight_control_unavailable")
         if int(telemetry.get("battery_pct", 100)) <= 15:
             return WatchdogDecision("land", "low_battery")
+        if self.indoor:
+            if self._velocity(telemetry) is None:
+                return WatchdogDecision("hover", "velocity_unavailable")
+            return WatchdogDecision("allow", "indoor_start_point_set", 0.0)
         position = self._gps_position(telemetry)
         if position is None:
             return WatchdogDecision("hover", "gps_position_unavailable")
         return self._boundary_decision(*position)
+
+    # ------------------------------------------------------------------ indoor
+
+    @staticmethod
+    def _velocity(telemetry: dict) -> tuple[float, float] | None:
+        north = telemetry.get("velocity_north_mps")
+        east = telemetry.get("velocity_east_mps")
+        if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (north, east)):
+            return None
+        return float(north), float(east)
+
+    def _integrate(self, telemetry: dict) -> bool:
+        """Adds up measured velocity once per new telemetry sample. False if velocity is missing."""
+        sample_at = telemetry.get("_received_at")
+        velocity = self._velocity(telemetry)
+        if velocity is None:
+            return False
+        if isinstance(sample_at, (int, float)) and sample_at != self._last_sample_at:
+            if self._last_sample_at is not None:
+                dt = min(max(sample_at - self._last_sample_at, 0.0), 1.0)  # cap a gap so one stale sample can't jump far
+                self._north_m += velocity[0] * dt
+                self._east_m += velocity[1] * dt
+            self._last_sample_at = sample_at
+        return True
+
+    def _indoor_decision(self, telemetry: dict, now: float) -> WatchdogDecision:
+        config = self.config
+        assert isinstance(config, IndoorConfig)
+        if self._started_at is None:
+            self._started_at = now
+        if now - self._started_at >= config.max_flight_s:
+            return WatchdogDecision("land", "indoor_flight_time_limit", self.estimated_distance_m)
+
+        if not self._integrate(telemetry):
+            if self._velocity_lost_since is None:
+                self._velocity_lost_since = now
+            if now - self._velocity_lost_since >= config.velocity_lost_land_s:
+                return WatchdogDecision("land", "velocity_unavailable", self.estimated_distance_m)
+            return WatchdogDecision("hover", "velocity_unavailable", self.estimated_distance_m)
+        self._velocity_lost_since = None
+
+        distance = self.estimated_distance_m
+        if distance >= config.max_distance_m:
+            return WatchdogDecision("land", "indoor_boundary_exceeded", distance)
+        if distance >= config.max_distance_m - config.boundary_margin_m:
+            return WatchdogDecision("land", "indoor_boundary_margin", distance)
+        return WatchdogDecision("allow", "within_indoor_boundary", distance)
 
     @staticmethod
     def _gps_position(telemetry: dict) -> tuple[float, float] | None:

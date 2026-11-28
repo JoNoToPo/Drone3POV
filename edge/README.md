@@ -1,7 +1,8 @@
 # edge
 
 Runs on a laptop next to the flight area. The perception prototype can read from
-the laptop webcam for development or an RTSP stream relayed from the Android bridge.
+the laptop webcam for development, the bridge's own video stream
+(`http://<phone-ip>:8765/v1/video`), or an RTSP stream relayed through MediaMTX.
 
 Implemented pieces include the video reader, vision pipeline, proportional follow
 controller, and a safety watchdog. Recording and the cloud API link remain planned.
@@ -49,8 +50,10 @@ Invoke-WebRequest -Uri "https://storage.googleapis.com/mediapipe-models/pose_lan
 ```
 
 Use `--source 0` for the default webcam or `--camera 1` for another webcam.
-When MediaMTX is receiving the bridge's RTMP stream, use
-`--source rtsp://127.0.0.1:8554/drone`. The webcam remains the default for
+For the drone's camera, the simplest source is the bridge's own stream:
+`--source http://<phone-ip>:8765/v1/video` (decoded with PyAV; always uses the newest
+frame and reconnects if the stream drops). When MediaMTX is receiving the bridge's
+RTMP stream instead, use `--source rtsp://127.0.0.1:8554/drone`. The webcam remains the default for
 testing. Press `q` in the preview window to stop. Horizontal bearing is estimated
 from the subject's image-center offset. By default, the script assumes a 70-degree
 horizontal camera field of view; adjust it with `--horizontal-fov-deg`. For a
@@ -91,6 +94,41 @@ commands, pass `--control` and `--bridge-url` (or set `BRIDGE_URL`). The aircraf
 must already be flying with virtual sticks enabled; the edge program never
 connects, takes off, or starts the simulator by itself.
 
+### Indoors (no GPS)
+
+The flights in the feasibility study are indoors, where the Mini 2 has no GPS. Use
+`--indoor` instead of the GPS boundary arguments:
+
+```powershell
+.edge-venv\Scripts\python.exe edge\run_vision_pipeline.py `
+  --source http://192.168.1.42:8765/v1/video `
+  --control --indoor `
+  --bridge-url "http://192.168.1.42:8765" `
+  --focal-length-px 1905 `
+  --shoulder-width-m 0.42 `
+  --indoor-max-distance-m 4 `
+  --indoor-margin-m 1 `
+  --indoor-max-flight-s 180 `
+  --max-speed-mps 0.2 `
+  --max-yaw-dps 8
+```
+
+Indoors the boundary is a circle around the point where control started. The
+watchdog estimates the distance from that point by adding up the drone's measured
+velocity (`velocity_north_mps`, `velocity_east_mps` in the bridge telemetry, which come
+from the downward vision sensors), and requests a landing at
+`--indoor-max-distance-m` minus `--indoor-margin-m`. It also lands after
+`--indoor-max-flight-s`, and hovers then lands if the velocity data stops for 2 s.
+
+This estimate drifts, and the downward sensors need light and a textured floor (plain
+gym floors are hard for them). Keep the radius well inside the taped area. The safety
+pilot on the RC is still the main protection.
+
+The boundary is checked before anything about the subject, so drift is still caught
+while the drone hovers waiting for the subject or for a fresh frame.
+
+### Outdoors (GPS)
+
 Example with the bridge RTMP/RTSP feed running:
 
 ```powershell
@@ -109,7 +147,7 @@ Example with the bridge RTMP/RTSP feed running:
   --max-yaw-dps 8
 ```
 
-The boundary arguments are required in control mode. The example coordinates
+Without `--indoor`, the boundary arguments are required in control mode. The example coordinates
 are BCIT Burnaby's DJI simulator default and are only appropriate when testing
 there; for another site, use the center of the permitted flight area. The
 watchdog uses a circular GPS boundary: it requests a landing once the aircraft
@@ -127,7 +165,7 @@ the aircraft beyond a software boundary, so choose a generous margin and keep th
 configured radius well inside the actual safe area. Validate in the DJI simulator
 before any real flight.
 
-The controller requires an RTSP source and a calibrated `--focal-length-px` so
+The controller requires the drone's video (the bridge's HTTP stream or RTSP) and a calibrated `--focal-length-px` so
 commands cannot accidentally be driven by an unrelated laptop webcam. Use the
 webcam in dry-run to tune the estimator and inspect proposed commands. A webcam
 does not move with the simulated aircraft, so it cannot provide closed-loop
@@ -148,3 +186,16 @@ The controller sends commands at 10 Hz by default and sends zero velocity when
 the vision data is stale or the person is not safely facing away. Start with
 dry-run output and the DJI simulator; do not use webcam-derived commands to fly
 the real drone.
+
+## Tests
+
+The controller, the watchdog (GPS and indoor) and the video reader have tests that need
+no camera or drone:
+
+```powershell
+.edge-venv\Scripts\python.exe -m pytest edge\tests -q
+```
+
+The video reader test serves a live H.264 stream the way the bridge does; it is skipped
+if ffmpeg isn't installed.
+
