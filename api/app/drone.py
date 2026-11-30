@@ -1,7 +1,7 @@
 """Drone adapter interface.
 
 The follow controller talks only to DroneAdapter, so each physical drone gets its
-own backend (RoboMaster TT via DJITelloPy, DJI Mini 2 via the mobile SDK, ...).
+own backend (RoboMaster TT via DJITelloPy, DJI Mavic Mini via the mobile SDK, ...).
 SimulatedDrone lets the API and state machine run with no hardware attached.
 """
 

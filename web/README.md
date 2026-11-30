@@ -29,7 +29,7 @@ Open http://localhost:5173. Demo accounts: `john@john.com` / `123` and `admin@ad
 
 ## With the real drone
 
-The hosted site talks to the hosted API, which controls a simulated drone. To control the real Mini 2,
+The hosted site talks to the hosted API, which controls a simulated drone. To control the real Mavic Mini,
 run `run-drone.ps1` from the repo root: it starts the API with `DRONE=mini2` and this client on the
 laptop, and opens `http://localhost:5173/drone.html`.
 

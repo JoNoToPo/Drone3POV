@@ -1,8 +1,8 @@
 # bridge
 
-Android app that flies the DJI Mini 2 through DJI's Mobile SDK v4 (virtual-stick control). The phone is plugged into the Mini 2's RC and serves a small HTTP API on the local network for the edge laptop. `api/app/mini2.py` is the client.
+Android app that flies the DJI Mavic Mini through DJI's Mobile SDK v4 (virtual-stick control). The phone is plugged into the Mavic Mini's RC and serves a small HTTP API on the local network for the edge laptop. `api/app/mini2.py` is the client.
 
-Kotlin, MSDK 4.18, NanoHTTPD. The Mini 2 isn't supported by MSDK v5, so this has to stay on v4.
+Kotlin, MSDK 4.18, NanoHTTPD. DJI added the Mavic Mini to MSDK v4 in version 4.13; MSDK v5 doesn't support it, so this has to stay on v4.
 
 ## Setup
 
@@ -52,7 +52,7 @@ decodes it with FFmpeg or PyAV.
 
 - `?feed=primary` (default) is the drone's own stream. `?feed=transcoded` is the same video re-encoded
   by the DJI SDK, for drones whose raw stream standard decoders can't read. Transcoding costs phone
-  CPU, so it only starts when someone asks for it. Which one the Mini 2 needs is still to be tested.
+  CPU, so it only starts when someone asks for it. Which one the Mavic Mini needs is still to be tested.
 - A viewer that falls more than about 64 chunks behind is disconnected instead of being allowed to
   build up delay. Reconnect; decoding picks up again at the next keyframe.
 - Telemetry has a `video` object: `video_flowing` (video arrived in the last 2 s), `video_viewers`
@@ -105,7 +105,7 @@ also accepts as `--source`. Stop with `Invoke-RestMethod -Method Post -Uri "$bri
 - **Stale commands hover.** The bridge sends stick data to the drone at 20 Hz using the latest setpoint. If no `/v1/velocity` has arrived in the last 300 ms, it sends zeros. The edge controller should post at 10 Hz or faster.
 - **Limits are enforced again here.** Speed is clamped to 1 m/s and yaw to 90 °/s, the same values as `api/app/safety.py`. No climbing above 2.5 m, no velocity descent below 0.5 m, and no climbing when the height is unknown. Limits live in `core/Limits.kt`; change them together with `safety.py`.
 - **Emergency stop latches.** After `/v1/emergency-stop`, velocity and takeoff are refused until `/v1/connect` is called. Each request has its own thread, so the stop never waits behind other calls. The phone screen has a big stop button too.
-- **What emergency stop actually does depends on the drone's state.** On the ground with motors running it turns the motors off (`motors_off`). In the air, MSDK v4 has no way to cut the Mini 2's motors, so it brakes to a hover and lands in place (`hover_then_land`). The API's emergency-stop message says the same.
+- **What emergency stop actually does depends on the drone's state.** On the ground with motors running it turns the motors off (`motors_off`). In the air, MSDK v4 has no way to cut the Mavic Mini's motors, so it brakes to a hover and lands in place (`hover_then_land`). The API's emergency-stop message says the same.
 
 ## Code layout
 
@@ -115,7 +115,7 @@ also accepts as `--source`. Stop with `Invoke-RestMethod -Method Post -Uri "$bri
 
 ## Testing with DJI's simulator (propellers off)
 
-DJI's simulator runs on the Mini 2's own flight controller. You still need the phone, the RC and the
+DJI's simulator runs on the Mavic Mini's own flight controller. You still need the phone, the RC and the
 drone, but the drone stays on the ground while takeoff and velocity commands move a virtual aircraft.
 **The motors may spin, so take the propellers off first.** The phone screen shows a `SIMULATOR ON`
 banner while it runs.
@@ -158,7 +158,7 @@ curl -X POST $B/v1/land
 curl -X POST $B/v1/simulator/stop      # refused until the simulated aircraft has landed
 ```
 
-Unverified: whether the Mini 2 accepts the v4 simulator at all. If `start simulator failed` shows in
+Unverified: whether the Mavic Mini accepts the v4 simulator at all. If `start simulator failed` shows in
 the phone's event log, the remaining option is a short real hover in the taped area with a safety
 pilot on the RC.
 
@@ -172,7 +172,7 @@ Do these with the **propellers off** and the simulator **stopped**:
 
 ## Open questions
 
-- Does velocity virtual-stick control work on the Mini 2 with the current SDK? DJI forum posts disagree. The simulator test above answers this, if the Mini 2 accepts the simulator.
-- Indoors without GPS the Mini 2 holds position on its downward vision sensors only, so expect drift over plain floors.
+- Does velocity virtual-stick control work on the Mavic Mini with the current SDK? DJI forum posts disagree. The simulator test above answers this, if the Mavic Mini accepts the simulator.
+- Indoors without GPS the Mavic Mini holds position on its downward vision sensors only, so expect drift over plain floors.
 - The API has no authentication. Anyone on the same Wi-Fi can send commands, so use a private network or the laptop's hotspot.
 - A WebSocket for velocity would cut per-command overhead once the control loop runs. The router is transport-agnostic, so it can be added next to the HTTP server.

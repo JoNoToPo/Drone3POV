@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit
 private const val TAG = "Drone3POV.DjiDrone"
 
 /**
- * Flies the Mini 2 through DJI Mobile SDK v4 virtual sticks.
+ * Flies the Mavic Mini through DJI Mobile SDK v4 virtual sticks.
  *
  * Threading: SDK callbacks arrive on SDK threads, HTTP requests on NanoHTTPD threads, and the
  * stick loop on its own executor. Shared state is @Volatile or lives in [VelocityGate].
@@ -205,7 +205,7 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoS
             enableVirtualSticks(fc)
         }
 
-        // The Mini 2 pauses about 0.3 m above the ground and waits for confirmation.
+        // The Mavic Mini pauses about 0.3 m above the ground and waits for confirmation.
         if (landingRequested && s.isLandingConfirmationNeeded) {
             fc.confirmLanding { err -> log("confirm landing", err) }
         }
@@ -334,7 +334,7 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoS
                 "hover_then_land"
             }
             else -> {
-                // MSDK v4 can't cut the motors in flight on the Mini 2. Hover, then land in place.
+                // MSDK v4 can't cut the motors in flight on the Mavic Mini. Hover, then land in place.
                 landingRequested = true
                 fc.setVirtualStickModeEnabled(false) { err ->
                     virtualStickOn = false
@@ -495,7 +495,7 @@ class DjiDrone(private val context: Context) : DroneControl, VideoSource, VideoS
 
     private fun requireFlightController(): FlightController {
         if (!registered) throw BridgeError(503, "DJI SDK not registered ($sdkStatus). The phone needs internet on first run.")
-        val a = aircraft ?: throw BridgeError(503, "Mini 2 not connected. Plug the phone into the RC and power on the drone.")
+        val a = aircraft ?: throw BridgeError(503, "Mavic Mini not connected. Plug the phone into the RC and power on the drone.")
         return a.flightController ?: throw BridgeError(503, "flight controller not available yet")
     }
 

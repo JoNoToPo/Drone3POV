@@ -96,7 +96,7 @@ connects, takes off, or starts the simulator by itself.
 
 ### Indoors (no GPS)
 
-The flights in the feasibility study are indoors, where the Mini 2 has no GPS. Use
+The flights in the feasibility study are indoors, where the Mavic Mini has no GPS. Use
 `--indoor` instead of the GPS boundary arguments:
 
 ```powershell

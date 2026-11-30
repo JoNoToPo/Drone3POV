@@ -270,7 +270,7 @@ def emergency_stop(request: Request, _user: User = Depends(get_current_user),
                    db: Session = Depends(get_db)) -> MessageOut:
     """Stop now. Any logged-in user may press it; it skips the session lock on purpose.
 
-    On the ground the motors stop. In the air the Mini 2 can't cut its motors through the SDK,
+    On the ground the motors stop. In the air the Mavic Mini can't cut its motors through the SDK,
     so it hovers and lands where it is. If the drone can't be reached this says so plainly
     (503), so nobody mistakes a failed stop for a working one.
     """

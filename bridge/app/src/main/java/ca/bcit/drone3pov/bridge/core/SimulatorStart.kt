@@ -3,7 +3,7 @@ package ca.bcit.drone3pov.bridge.core
 /**
  * Where DJI's simulator puts the virtual aircraft. Body of POST /v1/simulator/start; both fields optional.
  *
- * The simulator runs on the Mini 2's flight controller, so it still needs the real drone connected
+ * The simulator runs on the Mavic Mini's flight controller, so it still needs the real drone connected
  * (propellers off), but the aircraft never leaves the ground while it is active.
  */
 data class SimulatorStart(val latitude: Double, val longitude: Double) {

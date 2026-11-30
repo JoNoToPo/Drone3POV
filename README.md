@@ -1,6 +1,6 @@
 # Drone3POV
 
-A follow-me drone service: an API call starts a session, and a DJI Mini 2 follows one consenting person from behind and records the flight.
+A follow-me drone service: an API call starts a session, and a DJI Mavic Mini follows one consenting person from behind and records the flight.
 
 Task board: [Trello](https://trello.com/b/CMNrwg89/drone3pov)
 
@@ -20,14 +20,14 @@ Demo accounts: `john@john.com` / `123` (user) and `admin@admin.com` / `111` (adm
 | --- | --- | --- |
 | [`api/`](api/) | Cloud API: follow sessions, safety limits, drone adapters | Python, FastAPI |
 | [`edge/`](edge/) | Laptop beside the flight area: person detection, follow controller, recording | Python |
-| [`bridge/`](bridge/) | Android app that flies the Mini 2 through DJI's Mobile SDK | Kotlin |
+| [`bridge/`](bridge/) | Android app that flies the Mavic Mini through DJI's Mobile SDK | Kotlin |
 | [`web/`](web/) | Console: login, landing page, session controls | Web frontend |
 | [`docs/`](docs/) | Feasibility study, architecture, test logs | Markdown |
 
 ## How the parts connect
 
 ```
-web console ──HTTPS──▶ api ──WebSocket──▶ edge laptop ──LAN──▶ bridge (Android phone) ──RC link──▶ Mini 2
+web console ──HTTPS──▶ api ──WebSocket──▶ edge laptop ──LAN──▶ bridge (Android phone) ──RC link──▶ Mavic Mini
 ```
 
 The control loop runs on the edge laptop. The cloud API sets goals and limits and is never inside the loop.

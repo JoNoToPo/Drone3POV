@@ -1,16 +1,16 @@
-"""DJI Mini 2 backend.
+"""DJI Mavic Mini backend.
 
-The Mini 2 has no Wi-Fi SDK. Control goes through DJI's Mobile SDK running on an
+The Mavic Mini has no Wi-Fi SDK. Control goes through DJI's Mobile SDK running on an
 Android phone that is paired with the drone's RC (virtual-stick control). That
 phone app is the "bridge": it exposes a small HTTP API, and this adapter calls it.
 
 Facts this backend relies on (from DJI product pages and third-party spec sheets):
 - Downward sensing only; NO forward obstacle sensor, so telemetry.tof_mm is always None.
-  Obstacle safety for the Mini 2 therefore rests on the cleared area, the virtual
+  Obstacle safety for the Mavic Mini therefore rests on the cleared area, the virtual
   boundary and trail following, not on a ToF stop.
 - Under 250 g with the standard battery and propellers, so no registration is required.
 
-Unverified until flown: whether the current MSDK velocity virtual sticks work on the Mini 2.
+Unverified until flown: whether the current MSDK velocity virtual sticks work on the Mavic Mini.
 """
 
 from typing import Protocol
@@ -90,6 +90,6 @@ class Mini2Adapter:
         return Telemetry(
             battery_pct=int(d["battery_pct"]),
             height_m=float(d["height_m"]),
-            tof_mm=None,  # no forward sensor on the Mini 2
+            tof_mm=None,  # no forward sensor on the Mavic Mini
             link_ok=bool(d["link_ok"]),
         )

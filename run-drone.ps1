@@ -1,4 +1,4 @@
-# Runs the API and the web client on this laptop, connected to the real Mini 2 through the bridge app.
+# Runs the API and the web client on this laptop, connected to the real Mavic Mini through the bridge app.
 #
 # The hosted API on Railway can't reach the phone on the local Wi-Fi, so for real flights both run here.
 # Run from the repo root:  powershell -ExecutionPolicy Bypass -File .\run-drone.ps1

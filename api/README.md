@@ -87,10 +87,10 @@ For the self-hosting bonus demo, open a shell on the service (`railway ssh` with
 
 **Cookie warning:** if the client and API are on different *sites* (for example two `*.onrender.com` apps, which count as different sites), Safari and some privacy settings block the cookie. Putting both on subdomains of one domain you own (`app.example.com` and `api.example.com`) keeps the origins separate, as the course requires, while the cookie stays first-party. Test login in Chrome and Safari before submitting.
 
-## DJI Mini 2
+## DJI Mavic Mini
 
-- `app/mini2.py` calls an Android **bridge app** over HTTP (see `bridge/README.md`). The Mini 2 has no forward obstacle sensor, so telemetry reports `tof_mm = None`.
-- Whether DJI's Mobile SDK velocity virtual sticks work on the Mini 2 is still unverified.
+- `app/mini2.py` calls an Android **bridge app** over HTTP (see `bridge/README.md`). The Mavic Mini has no forward obstacle sensor, so telemetry reports `tof_mm = None`.
+- Whether DJI's Mobile SDK velocity virtual sticks work on the Mavic Mini is still unverified.
 
 ## Not yet built
 

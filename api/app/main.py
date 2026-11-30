@@ -28,7 +28,7 @@ DEMO_USERS = (
 
 
 API_DESCRIPTION = """
-Follow-me drone service: a DJI Mini 2 follows one consenting person and records the flight.
+Follow-me drone service: a DJI Mavic Mini follows one consenting person and records the flight.
 The AI is person detection with a self-hosted model,
 [onnx-community/yolov10n](https://huggingface.co/onnx-community/yolov10n), run on this server.
 
@@ -68,7 +68,7 @@ def seed_demo_users(session_factory) -> None:
 
 
 def _default_drone() -> DroneAdapter:
-    """DRONE=mini2 with BRIDGE_URL set uses the real Mini 2; anything else uses the simulator."""
+    """DRONE=mini2 with BRIDGE_URL set uses the real Mavic Mini; anything else uses the simulator."""
     if os.environ.get("DRONE", "sim") == "mini2":
         from .mini2 import HttpBridgeTransport, Mini2Adapter
 
