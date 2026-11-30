@@ -20,6 +20,10 @@ FREE_CALLS_EXHAUSTED = (
 # Follow sessions and drone
 SESSION_NOT_FOUND = "Follow session not found."
 SESSION_NOT_YOURS = "You can only control your own follow sessions."
+SESSION_STILL_ACTIVE = "This follow session is still running. Stop it before deleting it."
+SESSION_ENDED_SETTINGS = "This follow session has ended. You can rename it, but not change its distance or height."
+SESSION_UPDATE_EMPTY = "Send at least one of name, distance_m or height_m to change."
+SESSION_NAME_INVALID = "The name must be 1 to 80 characters."
 DRONE_BUSY = "Another follow session already controls the drone."
 DRONE_STOPPED = (
     "Emergency stop sent. On the ground the motors stop; in the air the drone hovers and lands where it is."

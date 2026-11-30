@@ -54,7 +54,7 @@ OPENAPI_TAGS = [
     {"name": "auth", "description": "Register, log in and log out. Not counted toward free calls."},
     {"name": "users", "description": "The logged-in user's profile and API consumption."},
     {"name": "vision (AI)", "description": "Person detection with the self-hosted YOLOv10n model."},
-    {"name": "follow sessions", "description": "Start, read and stop follow sessions, and control the drone."},
+    {"name": "follow sessions", "description": "Start, list, rename, change and delete follow sessions (stored in the database), and control the drone."},
     {"name": "admin", "description": "Administrator only: users and API usage statistics."},
 ]
 
@@ -119,14 +119,14 @@ def create_app(settings: Settings | None = None, drone: DroneAdapter | None = No
     engine, session_factory = make_session_factory(settings.database_url)
     if settings.seed_demo_users:
         seed_demo_users(session_factory)
+    # Sessions left 'active' by a restart would keep the drone busy forever; the drone link restarts too.
+    sessions.close_orphaned_sessions(session_factory)
 
     app.state.settings = settings
     app.state.engine = engine
     app.state.SessionLocal = session_factory
     app.state.detector = PersonDetector(settings.model_path)
     app.state.drone = drone if drone is not None else _default_drone()
-    app.state.sessions = {}
-    app.state.active_id = None
     app.state.lock = threading.Lock()
 
     for router in (auth.router, users.router, admin.router, vision.router, sessions.router):

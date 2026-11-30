@@ -85,7 +85,8 @@ label {
 }
 
 input[type="email"],
-input[type="password"] {
+input[type="password"],
+input[type="text"] {
   width: 100%;
   padding: 10px;
   border: 1px solid #c9cfdb;
@@ -268,4 +269,32 @@ button.secondary {
     margin-left: 0;
     font-size: 16px;
   }
+}
+
+/* Follow sessions list on the Drone page */
+td.actions {
+  white-space: nowrap;
+}
+
+td.actions button.secondary,
+.inline-form button.secondary {
+  margin: 0 6px 0 0;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+.inline-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.inline-form input[type="text"] {
+  width: auto;
+  flex: 1;
+  padding: 6px;
+}
+
+#settings-form {
+  margin-top: 12px;
 }

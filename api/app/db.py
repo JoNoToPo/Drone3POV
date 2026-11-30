@@ -1,8 +1,12 @@
-"""Database models. Users and API usage records are separate tables (one user, many usage rows)."""
+"""Database models: users, their API usage records and their follow sessions, each in its own table.
 
+One user has many usage rows and many follow sessions; deleting a user deletes both.
+"""
+
+import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, create_engine
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String, create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
@@ -28,6 +32,9 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     usage: Mapped[list["ApiUsage"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    follow_sessions: Mapped[list["FollowSessionRecord"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
 
 
 class ApiUsage(Base):
@@ -43,6 +50,32 @@ class ApiUsage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="usage")
+
+
+class FollowSessionRecord(Base):
+    """A follow session: one flight where the drone follows its owner. Kept after the flight ends."""
+
+    __tablename__ = "follow_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('searching', 'locked', 'following', 'lost', 'landing', 'finished')",
+            name="ck_follow_sessions_state",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    mode: Mapped[str] = mapped_column(String(32))
+    distance_m: Mapped[float] = mapped_column(Float)
+    height_m: Mapped[float] = mapped_column(Float)
+    state: Mapped[str] = mapped_column(String(20), index=True)
+    end_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    owner: Mapped[User] = relationship(back_populates="follow_sessions")
 
 
 def make_session_factory(database_url: str) -> tuple[Engine, sessionmaker]:

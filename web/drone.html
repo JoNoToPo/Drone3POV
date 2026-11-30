@@ -35,6 +35,9 @@
         <h2 id="session-title"></h2>
 
         <form id="start-form">
+          <label for="session-name" id="session-name-label"></label>
+          <input type="text" id="session-name" maxlength="80">
+
           <label for="distance" id="distance-label"></label>
           <input type="number" id="distance" step="0.1" min="1.5" max="3" value="2" required>
 
@@ -47,11 +50,42 @@
         <div id="session" hidden>
           <p class="stats"><span id="state-label"></span>: <span id="state"></span></p>
           <p class="stats" id="end-reason-row" hidden><span id="end-reason-label"></span>: <span id="end-reason"></span></p>
+
+          <form id="settings-form">
+            <label for="new-distance" id="new-distance-label"></label>
+            <input type="number" id="new-distance" step="0.1" min="1.5" max="3" required>
+
+            <label for="new-height" id="new-height-label"></label>
+            <input type="number" id="new-height" step="0.1" min="0.5" max="2.5" required>
+
+            <button type="submit" class="secondary" id="update-settings"></button>
+          </form>
+
           <button class="secondary" id="stop"></button>
         </div>
 
         <p class="hint" id="no-session"></p>
         <p class="msg" id="session-message" hidden></p>
+      </section>
+
+      <section class="card">
+        <h2 id="history-title"></h2>
+        <p class="hint" id="history-help"></p>
+        <table id="history-table" hidden>
+          <thead>
+            <tr>
+              <th id="col-name"></th>
+              <th id="col-started"></th>
+              <th id="col-state"></th>
+              <th id="col-distance"></th>
+              <th id="col-height"></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="history-rows"></tbody>
+        </table>
+        <p class="hint" id="history-empty" hidden></p>
+        <p class="msg" id="history-message" hidden></p>
       </section>
     </div>
   </main>

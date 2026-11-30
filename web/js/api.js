@@ -58,8 +58,15 @@ const Api = {
   },
   droneStatus: () => api("/api/v1/drone/status"),
   emergencyStop: () => api("/api/v1/drone/emergency-stop", { method: "POST" }),
-  startSession: (distance_m, height_m) =>
-    api("/api/v1/follow-sessions", { method: "POST", json: { mode: "third_person", distance_m, height_m } }),
+  startSession: (name, distance_m, height_m) =>
+    api("/api/v1/follow-sessions", {
+      method: "POST",
+      json: { name: name || null, mode: "third_person", distance_m, height_m },
+    }),
+  listSessions: () => api("/api/v1/follow-sessions"),
+  updateSession: (id, changes) =>
+    api(`/api/v1/follow-sessions/${encodeURIComponent(id)}`, { method: "PATCH", json: changes }),
+  deleteSession: (id) => api(`/api/v1/follow-sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   readSession: (id) => api(`/api/v1/follow-sessions/${encodeURIComponent(id)}`),
   stopSession: (id) => api(`/api/v1/follow-sessions/${encodeURIComponent(id)}/stop`, { method: "POST" }),
   adminUsers: () => api("/api/v1/admin/users"),
